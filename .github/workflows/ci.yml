@@ -41,14 +41,8 @@ jobs:
 
       - name: Scan container image for CRITICAL CVEs (blocks deploy on match)
         run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            aquasecurity/trivy:latest image \
-            --exit-code 1 \
-            --ignore-unfixed \
-            --vuln-type os,library \
-            --severity CRITICAL \
-            aptos-event-delivery:${{ github.sha }}
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+          trivy image --exit-code 1 --ignore-unfixed --severity CRITICAL aptos-event-delivery:${{ github.sha }}
 
       - name: Save verified image artifact
         if: github.ref == 'refs/heads/main'
