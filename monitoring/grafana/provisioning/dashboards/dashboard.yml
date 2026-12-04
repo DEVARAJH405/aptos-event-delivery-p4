@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: EventDeliveryDashboards
+    orgId: 1
+    folder: Event Delivery
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

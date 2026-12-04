@@ -1,0 +1,136 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: events
+      POSTGRES_PASSWORD: events_pass
+      POSTGRES_DB: event_delivery
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U events -d event_delivery"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    image: aptos-event-delivery:latest
+    environment:
+      DATABASE_URL: postgresql://events:events_pass@postgres:5432/event_delivery
+      REDIS_URL: redis://redis:6379/0
+      API_HOST: "0.0.0.0"
+      API_PORT: "8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/readyz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker-1:
+    build: .
+    image: aptos-event-delivery:latest
+    command: ["python", "-m", "app.main", "worker", "--worker-id", "worker-1", "--port", "9101"]
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    environment:
+      DATABASE_URL: postgresql://events:events_pass@postgres:5432/event_delivery
+      REDIS_URL: redis://redis:6379/0
+      WORKER_ID: worker-1
+      WORKER_METRICS_PORT: "9101"
+      DRAIN_TIMEOUT_SEC: "20.0"
+      PARTITION_LEASE_TTL_SEC: "10.0"
+      DELIVERY_LEASE_TTL_SEC: "30.0"
+    ports:
+      - "9101:9101"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9101/readyz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker-2:
+    build: .
+    image: aptos-event-delivery:latest
+    command: ["python", "-m", "app.main", "worker", "--worker-id", "worker-2", "--port", "9102"]
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    environment:
+      DATABASE_URL: postgresql://events:events_pass@postgres:5432/event_delivery
+      REDIS_URL: redis://redis:6379/0
+      WORKER_ID: worker-2
+      WORKER_METRICS_PORT: "9102"
+      DRAIN_TIMEOUT_SEC: "20.0"
+      PARTITION_LEASE_TTL_SEC: "10.0"
+      DELIVERY_LEASE_TTL_SEC: "30.0"
+    ports:
+      - "9102:9102"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9102/readyz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mock-partners:
+    build: .
+    image: aptos-event-delivery:latest
+    command: ["python", "-m", "harness.mock_partners", "--host", "0.0.0.0", "--port", "9000"]
+    ports:
+      - "9000:9000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - api
+      - worker-1
+      - worker-2
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:

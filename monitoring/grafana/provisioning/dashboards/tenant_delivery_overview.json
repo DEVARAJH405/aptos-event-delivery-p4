@@ -1,0 +1,118 @@
+{
+  "title": "Multi-Tenant Event Delivery — Per-Tenant Latency & Diagnostics",
+  "uid": "aptos-event-delivery-v1",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Per-Tenant End-to-End Delivery Latency (p95 seconds)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(delivery_e2e_latency_seconds_bucket[1m])) by (le, tenant_id))",
+          "legendFormat": "{{tenant_id}} p95"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Latency Breakdown: Queue Wait vs Partner HTTP Duration (p95)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(delivery_queue_wait_seconds_bucket[1m])) by (le, tenant_id))",
+          "legendFormat": "{{tenant_id}} queue_wait"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(delivery_partner_duration_seconds_bucket[1m])) by (le, tenant_id))",
+          "legendFormat": "{{tenant_id}} partner_http"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Throughput by Tenant (Successful Deliveries/sec)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(rate(delivery_attempts_total{outcome=\"success\"}[1m])) by (tenant_id)",
+          "legendFormat": "{{tenant_id}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Queue Depth by Tenant & Status",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "max(delivery_queue_depth{status!=\"DELIVERED\"}) by (tenant_id, status)",
+          "legendFormat": "{{tenant_id}} ({{status}})"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Head-of-Line Blocked Keys by Tenant & Endpoint",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "expr": "max(delivery_blocked_keys) by (tenant_id, endpoint_id)",
+          "legendFormat": "{{tenant_id}}/{{endpoint_id}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Circuit Breaker State (0=CLOSED, 1=HALF_OPEN, 2=OPEN)",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 16 },
+      "targets": [
+        {
+          "expr": "max(delivery_endpoint_circuit_state) by (tenant_id, endpoint_id)",
+          "legendFormat": "{{tenant_id}}/{{endpoint_id}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "429 Retry-After Active & DLQ Rate",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 16 },
+      "targets": [
+        {
+          "expr": "max(delivery_endpoint_retry_after_active) by (tenant_id, endpoint_id)",
+          "legendFormat": "429_active {{endpoint_id}}"
+        },
+        {
+          "expr": "sum(rate(delivery_dlq_total[1m])) by (tenant_id, endpoint_id)",
+          "legendFormat": "dlq_rate {{endpoint_id}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Worker In-Flight Tasks & Owned Partitions",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 24 },
+      "targets": [
+        {
+          "expr": "worker_in_flight",
+          "legendFormat": "in_flight {{worker_id}}"
+        },
+        {
+          "expr": "worker_owned_partitions",
+          "legendFormat": "partitions {{worker_id}}"
+        }
+      ]
+    }
+  ]
+}
