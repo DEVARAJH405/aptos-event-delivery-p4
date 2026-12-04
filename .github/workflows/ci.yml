@@ -76,3 +76,9 @@ jobs:
           docker compose up -d --no-build postgres redis api worker-1 worker-2 mock-partners
           python scripts/rolling_deploy.py --workers worker-1:9101,worker-2:9102 --grace-sec 30 --no-build
           docker compose down -v
+
+      - name: Print container logs on failure
+        if: failure()
+        run: |
+          docker compose logs --no-color --tail=80
+          docker compose down -v

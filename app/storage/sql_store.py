@@ -168,6 +168,8 @@ class SQLStore:
 
     def init_schema(self) -> None:
         with self._tx(write=True) as conn:
+            if self.is_postgres:
+                self._execute(conn, "SELECT pg_advisory_xact_lock(424242)")
             for stmt in SCHEMA_STATEMENTS:
                 self._execute(conn, stmt)
 
