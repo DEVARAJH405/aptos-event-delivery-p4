@@ -36,25 +36,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
       - name: Build container image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          tags: aptos-event-delivery:${{ github.sha }}
+        run: docker build -t aptos-event-delivery:${{ github.sha }} .
 
       - name: Scan container image for CRITICAL CVEs (blocks deploy on match)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: aptos-event-delivery:${{ github.sha }}
-          format: table
-          exit-code: "1"
-          ignore-unfixed: true
-          vuln-type: os,library
-          severity: CRITICAL
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasecurity/trivy:latest image \
+            --exit-code 1 \
+            --ignore-unfixed \
+            --vuln-type os,library \
+            --severity CRITICAL \
+            aptos-event-delivery:${{ github.sha }}
 
       - name: Save verified image artifact
         if: github.ref == 'refs/heads/main'
@@ -81,9 +75,10 @@ jobs:
         with:
           name: verified-image
 
-      - name: Load image and execute zero-loss rolling worker rollout
+      - name: Load image, start stack, and execute zero-loss rolling worker rollout
         run: |
           docker load -i image.tar
           docker tag aptos-event-delivery:${{ github.sha }} aptos-event-delivery:latest
-          echo "Rolling workers sequentially with SIGTERM drain and /readyz checks"
-          python scripts/rolling_deploy.py --workers worker-1:9101,worker-2:9102 --grace-sec 30
+          docker compose up -d --no-build postgres redis api worker-1 worker-2 mock-partners
+          python scripts/rolling_deploy.py --workers worker-1:9101,worker-2:9102 --grace-sec 30 --no-build
+          docker compose down -v

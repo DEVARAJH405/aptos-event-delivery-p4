@@ -35,17 +35,24 @@ def main() -> int:
         help="Comma-separated list of service:metrics_port",
     )
     parser.add_argument("--grace-sec", type=int, default=30, help="SIGTERM drain grace period")
+    parser.add_argument(
+        "--no-build",
+        action="store_true",
+        help="Use existing pre-built/loaded image instead of rebuilding",
+    )
     args = parser.parse_args()
 
+    build_flag = [] if args.no_build else ["--build"]
+
     # Roll API first if updated
-    run_cmd(["docker", "compose", "up", "-d", "--no-deps", "--build", "api"])
+    run_cmd(["docker", "compose", "up", "-d", "--no-deps", *build_flag, "api"])
     wait_ready("http://localhost:8080/readyz")
 
     for entry in args.workers.split(","):
         service, port_str = entry.strip().split(":", 1)
         print(f"Rolling {service} (draining up to {args.grace_sec}s)...", flush=True)
         run_cmd(["docker", "compose", "stop", "-t", str(args.grace_sec), service])
-        run_cmd(["docker", "compose", "up", "-d", "--no-deps", "--build", service])
+        run_cmd(["docker", "compose", "up", "-d", "--no-deps", *build_flag, service])
         wait_ready(f"http://localhost:{port_str}/readyz")
         print(f"{service} is healthy and ready.", flush=True)
 
